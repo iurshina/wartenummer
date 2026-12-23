@@ -33,23 +33,67 @@ TIMELINE = PROJECT + '/output/timeline.json'   # written by prepare_video.py
 #             review sidebar the left 35 %, so quotes sit at x ~ +0.2.
 # size      : font size in px.   color: (r, g, b) 0..1.   flicker: stutters on/off.
 INK, PINK = (0.08, 0.06, 0.16), (1.0, 0.0, 0.53)
+ORANGE, BLUE, GREEN, PURPLE = (1.0, 0.35, 0.0), (0.1, 0.35, 1.0), (0.1, 0.7, 0.2), (0.55, 0.1, 0.95)
+
+# Fonts. The pixel fonts ship in td/fonts (SIL Open Font License) and are loaded by file path,
+# so nothing has to be installed. 'Impact' is a macOS system font; any family name works too.
+# Rough width of one character relative to the size: PS 1.0, SK ~0.75, IM ~0.5, VT ~0.4 -
+# a 4-letter A147 must stay inside the 1280 px frame or it gets cut off.
+FONTS = PROJECT + '/td/fonts/'
+PS = FONTS + 'PressStart2P-Regular.ttf'     # chunky 8-bit
+SK = FONTS + 'Silkscreen-Bold.ttf'          # small-caps pixel
+VT = FONTS + 'VT323-Regular.ttf'            # terminal, tall and thin
+IM = 'Impact'
 OVERLAYS = [
-    # city names
-    dict(text='BERLIN',    clip='berlin_card',    at=0.3, dur=3.4, x=0.30, y=-0.42, size=54, color=INK, font='Menlo Bold'),
-    dict(text='LÜBECK',    clip='luebeck_card',   at=0.2, dur=3.2, x=0.30, y=-0.42, size=54, color=INK, font='Menlo Bold'),
-    dict(text='STUTTGART', clip='stuttgart_card', at=0.2, dur=3.4, x=0.28, y=-0.42, size=54, color=INK, font='Menlo Bold'),
-    # the waiting number, growing and getting nervous
-    dict(text='A147', clip='berlin_reviews',    at=1.0, dur=2.2, x=0.22, y=0.30, size=150, color=PINK, font='Menlo Bold'),
-    dict(text='A147', clip='luebeck_reviews',   at=0.5, dur=2.4, x=0.22, y=0.30, size=190, color=PINK, font='Menlo Bold', flicker=True),
-    dict(text='A147', clip='stuttgart_reviews', at=0.5, dur=2.6, x=0.22, y=0.30, size=240, color=PINK, font='Menlo Bold', flicker=True),
-    dict(text='A147', clip='stuttgart_zoomout', at=0.3, dur=5.6, x=0.18, y=0.0,  size=420, color=PINK, font='Menlo Bold', flicker=True),
-    # real 1-star reviews about waiting (unattributed, from abh.db)
+    # ---- city names
+    dict(text='BERLIN',    clip='berlin_card',    at=0.3, dur=3.4, x=0.30, y=-0.42, size=40, color=INK, font=PS),
+    dict(text='LÜBECK',    clip='luebeck_card',   at=0.2, dur=3.2, x=0.30, y=-0.42, size=40, color=INK, font=PS),
+    dict(text='STUTTGART', clip='stuttgart_card', at=0.2, dur=3.4, x=0.28, y=-0.42, size=34, color=INK, font=PS),
+
+    # ---- A147: many instances, different fonts / colours / sizes, more and bigger as it goes on
+    # Berlin
+    dict(text='A147', clip='berlin_search',  at=2.4, dur=2.0, x=-0.25, y=0.38, size=80,  color=BLUE,   font=VT),
+    dict(text='A147', clip='berlin_card',    at=2.0, dur=2.3, x=0.30,  y=0.38, size=60,  color=PINK,   font=PS),
+    dict(text='A147', clip='berlin_reviews', at=0.6, dur=5.0, x=0.20,  y=0.30, size=110, color=PINK,   font=PS),
+    dict(text='A147', clip='berlin_reviews', at=2.2, dur=3.5, x=-0.30, y=-0.36, size=160, color=ORANGE, font=VT),
+    dict(text='A147', clip='berlin_reviews', at=3.6, dur=2.2, x=0.36,  y=-0.38, size=90,  color=PURPLE, font=IM),
+    # Lübeck
+    dict(text='A147', clip='luebeck_search',  at=1.8, dur=2.6, x=0.30,  y=0.30, size=110, color=BLUE,   font=IM),
+    dict(text='A147', clip='luebeck_card',    at=0.5, dur=2.0, x=-0.30, y=0.42, size=36,  color=GREEN,  font=PS),
+    dict(text='A147', clip='luebeck_card',    at=1.6, dur=2.8, x=0.28,  y=0.30, size=100, color=PINK,   font=SK),
+    dict(text='A147', clip='luebeck_reviews', at=0.3, dur=9.4, x=0.18,  y=0.28, size=160, color=PINK,   font=PS, flicker=True),
+    dict(text='A147', clip='luebeck_reviews', at=3.0, dur=4.0, x=0.25,  y=-0.38, size=190, color=ORANGE, font=VT, flicker=True),
+    dict(text='A147', clip='luebeck_reviews', at=5.0, dur=4.0, x=-0.32, y=0.40, size=70,  color=BLUE,   font=SK),
+    dict(text='A147', clip='luebeck_reviews', at=7.0, dur=2.5, x=0.40,  y=0.08, size=60,  color=GREEN,  font=IM),
+    # Stuttgart
+    dict(text='A147', clip='stuttgart_search', at=1.5, dur=3.0, x=0.0,   y=0.35, size=140, color=PURPLE, font=VT, flicker=True),
+    dict(text='A147', clip='stuttgart_card',   at=1.4, dur=3.0, x=0.26,  y=0.32, size=85,  color=ORANGE, font=PS, flicker=True),
+    dict(text='A147', clip='stuttgart_card',   at=2.0, dur=2.0, x=-0.35, y=-0.40, size=50, color=PINK,   font=SK),
+    dict(text='A147', clip='stuttgart_reviews', at=0.3, dur=10.2, x=0.17, y=0.26, size=185, color=PINK,   font=PS, flicker=True),
+    dict(text='A147', clip='stuttgart_reviews', at=3.0, dur=5.0,  x=0.30, y=-0.38, size=220, color=BLUE,  font=IM, flicker=True),
+    dict(text='A147', clip='stuttgart_reviews', at=1.0, dur=3.0,  x=-0.30, y=0.40, size=100, color=GREEN, font=SK),
+    dict(text='A147', clip='stuttgart_reviews', at=6.0, dur=4.0,  x=-0.28, y=-0.40, size=120, color=ORANGE, font=VT),
+    dict(text='A147', clip='stuttgart_reviews', at=8.0, dur=2.0,  x=0.38, y=0.05, size=50, color=INK, font=PS),
+    # finale
+    dict(text='A147', clip='stuttgart_zoomout', at=0.2, dur=5.7, x=0.15,  y=0.0,  size=460, color=PINK,  font=IM, flicker=True),
+    dict(text='A147', clip='stuttgart_zoomout', at=1.0, dur=3.0, x=-0.30, y=0.38, size=80,  color=BLUE,  font=PS),
+    dict(text='A147', clip='stuttgart_zoomout', at=2.0, dur=3.5, x=-0.28, y=-0.38, size=150, color=ORANGE, font=SK, flicker=True),
+
+    # ---- real 1-star reviews about waiting (unattributed, from abh.db), one after the other
+    dict(text='Ich habe 5 Stunden\nsehr langsam gewartet.',
+         clip='berlin_reviews', at=1.0, dur=4.8, x=0.20, y=-0.18, size=46, color=INK, font=VT),
     dict(text='Sehr lange Wartezeit, draußen\nriesen Schlange, kalt und wir\nmüssen stundenlang warten.',
-         clip='luebeck_reviews', at=4.5, dur=4.5, x=0.20, y=-0.18, size=34, color=INK, font='Menlo'),
+         clip='luebeck_reviews', at=0.8, dur=4.4, x=0.20, y=-0.18, size=44, color=INK, font=VT),
+    dict(text='Ich warte seit einem Jahr\nauf einen Termin. Weder per\nE-Mail noch telefonisch\nist jemand zu erreichen.',
+         clip='luebeck_reviews', at=5.2, dur=4.4, x=0.20, y=-0.18, size=44, color=INK, font=VT),
     dict(text='Einfach nicht möglich\nein Termin zu bekommen.\nVersuche seit 6 monate,\naber nur eine Antwort:\n"Sie müssen warten"',
-         clip='stuttgart_reviews', at=4.0, dur=5.0, x=0.20, y=-0.12, size=34, color=INK, font='Menlo'),
+         clip='stuttgart_reviews', at=0.8, dur=3.6, x=0.20, y=-0.12, size=44, color=INK, font=VT),
+    dict(text='8 Std lang warten,\ntrotzdem nicht rankommen.',
+         clip='stuttgart_reviews', at=4.6, dur=3.0, x=0.20, y=-0.18, size=48, color=INK, font=VT),
+    dict(text='Wir haben einen Termin um 10:30.\nEs ist schon 11 Uhr\nund wir warten noch...',
+         clip='stuttgart_reviews', at=7.8, dur=2.8, x=0.20, y=-0.18, size=44, color=INK, font=VT),
     dict(text='Eine solche Zeitverschwendung,\nwenn man 6 Stunden lang\nin einer Warteschlange steht.',
-         clip='stuttgart_zoomout', at=1.0, dur=4.5, x=0.20, y=-0.28, size=34, color=INK, font='Menlo'),
+         clip='stuttgart_zoomout', at=0.8, dur=4.8, x=0.20, y=-0.28, size=44, color=INK, font=VT),
 ]
 
 _warnings = []
@@ -149,7 +193,7 @@ def knob(name, label, default, lo, hi):
 tg = page.appendToggle('Auto', label='Auto (timeline)')[0]
 tg.default = 1
 tg.val = 1
-knob('Start',  'Start (s)',          20.0, 0, 60)     # the montage is clean before this
+knob('Start',  'Start (s)',          34.0, 0, 60)     # the montage is clean before this
 knob('End',    'End (s)',            60.0, 1, 60)     # full destruction at this second
 knob('Curve',  'Curve (1=linear)',    2.0, 0.3, 6)    # >1: slow start, violent end
 knob('Manual', 'Manual progress',     0.0, 0, 1)      # used when Auto is off
@@ -330,6 +374,9 @@ wire(fx, out)
 rec = net.create(moviefileoutTOP, 'record')
 wire(out, rec)
 setp(rec, 'file', RECORD)
+setany(rec, ['videocodec'], 'prores')           # H.264 needs a Commercial licence; ProRes works in the free version
+setany(rec, ['limitlength'], False)              # the default limit (600 frames = 20 s) cut the render short
+setany(rec, ['length'], FPS * DURATION)
 
 # --------------------------------------------------------------------------- tidy
 layout = [(src, 0, 100), (tear, 0, -150), (disp, 250, 0), (fx, 500, 0), (out, 750, 0), (rec, 1000, 0), (shader, 500, -250)]
