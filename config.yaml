@@ -1,0 +1,40 @@
+# WARTENUMMER - montage config.
+# Edit this file, then re-run:  .venv/bin/python prepare_video.py
+# Times are in SECONDS of the *source* recording. `speed` 1.5 = play 1.5x faster.
+
+source: ../videos/tour_20261203_2054.mp4   # relative to this file
+output: output/prepared_video.mp4
+fps: 30
+crf: 16                                    # x264 quality (lower = better/bigger)
+
+anonymize:
+  reviewer_names: true     # blur avatar + name + "Local Guide / N Rezensionen" of every review
+  account_avatar: true     # blur the "A" Google-account avatar at the top right of Maps
+  account_avatar_rect: [1212, 4, 62, 56]   # x, y, w, h
+  bottom_fade: true        # soft-blur the bottom edge of the review list (names half-scrolled in)
+  strength: 14             # gaussian sigma; higher = more unreadable
+
+# Clips are played back to back, in this order.
+#   blur: true  -> run the review-name detector on that clip. Keep it ON for every clip: even
+#                  search/card clips briefly show the PREVIOUS place's reviews while loading.
+#   rects:      -> extra manual blur boxes [x, y, w, h] for the whole clip (fixed on screen)
+#   follow:     -> boxes that MOVE WITH THE SCROLL: {stars: N, rect: [x, dy, w, h]} blurs a box at
+#                  dy px below the star row of every review that has exactly N filled stars.
+#                  Use for names inside review text. Find coordinates with --debug-boxes (magenta boxes).
+clips:
+  # ---- BERLIN: search -> card with stars -> reviews ---------------------
+  - {name: berlin_search,    start:   4.0, end:  11.0, speed: 1.5, blur: true}
+  - {name: berlin_card,      start:  11.0, end:  17.0, speed: 1.4, blur: true}
+  - {name: berlin_reviews,   start:  17.0, end:  24.5, speed: 1.2, blur: true}
+
+  # ---- LUEBECK: mostly 1-star reviews ---------------------------------
+  - {name: luebeck_search,   start:  88.0, end:  95.0, speed: 1.5, blur: true}
+  - {name: luebeck_card,     start:  95.0, end: 100.0, speed: 1.1, blur: true}
+  - {name: luebeck_reviews,  start: 100.0, end: 112.0, speed: 1.2, blur: true,
+     follow: [{stars: 5, rect: [297, 74, 97, 28]}]}   # "bei Herrn Ahmed" in the 5-star review
+
+  # ---- STUTTGART: 1-star reviews, then zoom out of the map -----------------
+  - {name: stuttgart_search, start: 140.0, end: 147.0, speed: 1.5, blur: true}
+  - {name: stuttgart_card,   start: 147.0, end: 152.0, speed: 1.1, blur: true}
+  - {name: stuttgart_reviews,start: 152.0, end: 166.0, speed: 1.3, blur: true}
+  - {name: stuttgart_zoomout,start: 166.0, end: 169.5, speed: 0.6, blur: true}

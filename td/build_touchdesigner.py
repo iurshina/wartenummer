@@ -1,0 +1,335 @@
+# WARTENUMMER - builds the TouchDesigner network for the glitch / vortex part.
+#
+# HOW TO RUN (inside TouchDesigner):
+#   1. Open a new project.  Alt+T (Dialogs > Textport).
+#   2. Paste this line and press Enter:
+#        exec(open('/Users/ana/Projects/ABH/wartenummer/td/build_touchdesigner.py').read())
+#   3. A container /project1/wartenummer appears. Open its parameter dialog: the
+#      "Wartenummer" page has every slider. Everything else is plain TD nodes you can
+#      rewire, replace, add to - that is the point.  Re-running the script rebuilds from scratch.
+#
+# NOT TESTED against a live TouchDesigner (written for 2025.x). Every parameter is set via
+# setp()/setany(), which print "WARN ..." and carry on instead of crashing. Read the textport
+# output after running; if something warns, set that parameter by hand (or tell me the message).
+#
+# Network:   source (Movie File In) --+
+#                                      +--> displace --> twirl (GLSL) --> out (Null) --> record
+#            tear_noise (Noise TOP) ---+
+#   tear_noise is 4 px wide and full-height, so the displacement is constant along each row:
+#   that gives horizontal tearing. Replace it with any TOP to change the character.
+
+VIDEO  = '/Users/ana/Projects/ABH/wartenummer/output/prepared_video.mp4'
+RECORD = '/Users/ana/Projects/ABH/wartenummer/output/wartenummer_td.mov'
+FPS, DURATION = 30, 60
+RES_W, RES_H = 1280, 900
+TIMELINE = '/Users/ana/Projects/ABH/wartenummer/output/timeline.json'   # written by prepare_video.py
+
+# ---- OVERLAYS: one Text TOP each. Edit freely, then re-run the script. -------------------
+# clip + at : anchor = start of that clip in the prepared video, plus `at` seconds
+#             (or give an absolute `t=` in seconds instead of clip/at)
+# x, y      : offset of the text centre from the frame centre, in fractions of the frame
+#             (x +0.2 = right, y -0.4 = low). The map is the right 60 % of the frame, the
+#             review sidebar the left 35 %, so quotes sit at x ~ +0.2.
+# size      : font size in px.   color: (r, g, b) 0..1.   flicker: stutters on/off.
+INK, PINK = (0.08, 0.06, 0.16), (1.0, 0.0, 0.53)
+OVERLAYS = [
+    # city names
+    dict(text='BERLIN',    clip='berlin_card',    at=0.3, dur=3.4, x=0.30, y=-0.42, size=54, color=INK, font='Menlo Bold'),
+    dict(text='LÜBECK',    clip='luebeck_card',   at=0.2, dur=3.2, x=0.30, y=-0.42, size=54, color=INK, font='Menlo Bold'),
+    dict(text='STUTTGART', clip='stuttgart_card', at=0.2, dur=3.4, x=0.28, y=-0.42, size=54, color=INK, font='Menlo Bold'),
+    # the waiting number, growing and getting nervous
+    dict(text='A147', clip='berlin_reviews',    at=1.0, dur=2.2, x=0.22, y=0.30, size=150, color=PINK, font='Menlo Bold'),
+    dict(text='A147', clip='luebeck_reviews',   at=0.5, dur=2.4, x=0.22, y=0.30, size=190, color=PINK, font='Menlo Bold', flicker=True),
+    dict(text='A147', clip='stuttgart_reviews', at=0.5, dur=2.6, x=0.22, y=0.30, size=240, color=PINK, font='Menlo Bold', flicker=True),
+    dict(text='A147', clip='stuttgart_zoomout', at=0.3, dur=5.6, x=0.18, y=0.0,  size=420, color=PINK, font='Menlo Bold', flicker=True),
+    # real 1-star reviews about waiting (unattributed, from abh.db)
+    dict(text='Sehr lange Wartezeit, draußen\nriesen Schlange, kalt und wir\nmüssen stundenlang warten.',
+         clip='luebeck_reviews', at=4.5, dur=4.5, x=0.20, y=-0.18, size=34, color=INK, font='Menlo'),
+    dict(text='Einfach nicht möglich\nein Termin zu bekommen.\nVersuche seit 6 monate,\naber nur eine Antwort:\n"Sie müssen warten"',
+         clip='stuttgart_reviews', at=4.0, dur=5.0, x=0.20, y=-0.12, size=34, color=INK, font='Menlo'),
+    dict(text='Eine solche Zeitverschwendung,\nwenn man 6 Stunden lang\nin einer Warteschlange steht.',
+         clip='stuttgart_zoomout', at=1.0, dur=4.5, x=0.20, y=-0.28, size=34, color=INK, font='Menlo'),
+]
+
+_warnings = []
+
+
+def warn(msg):
+    _warnings.append(msg)
+    print('WARN', msg)
+
+
+def setp(o, name, value):
+    """Set a constant parameter; warn (with the menu options if it is a menu) on failure."""
+    p = getattr(o.par, name, None)
+    if p is None:
+        warn('%s has no parameter %r' % (o.name, name))
+        return False
+    try:
+        p.val = value
+        return True
+    except Exception as e:
+        extra = ''
+        if getattr(p, 'isMenu', False):
+            extra = '  valid menu values: %s' % list(p.menuNames)
+        warn('%s.%s = %r failed (%s)%s' % (o.name, name, value, e, extra))
+        return False
+
+
+def setany(o, names, value):
+    """Try several candidate parameter names (they differ between TD versions)."""
+    for n in names:
+        if getattr(o.par, n, None) is not None:
+            return setp(o, n, value)
+    warn('%s: none of %s exist. Available: %s' % (o.name, names, [p.name for p in o.pars()][:40]))
+    return False
+
+
+def setx(o, name, expr):
+    """Set a parameter expression."""
+    p = getattr(o.par, name, None)
+    if p is None:
+        warn('%s has no parameter %r' % (o.name, name))
+        return False
+    try:
+        p.expr = expr
+        return True
+    except Exception as e:
+        warn('%s.%s expr failed (%s)' % (o.name, name, e))
+        return False
+
+
+def wire(a, b):
+    """Connect a's output to the next free input of b."""
+    try:
+        a.outputConnectors[0].connect(b)
+    except Exception as e:
+        warn('wire %s -> %s failed (%s)' % (a.name, b.name, e))
+
+
+# --------------------------------------------------------------------------- container
+parent_ = op('/project1')
+if parent_ is None:
+    parent_ = op('/')
+old = parent_.op('wartenummer')
+if old is not None:
+    old.destroy()
+net = parent_.create(baseCOMP, 'wartenummer')
+P = "op('%s')" % net.path     # used inside expressions
+
+# timeline: 30 fps, 60 s
+try:
+    t = op('/').time
+    t.rate = FPS
+    t.start = 1
+    t.end = FPS * DURATION
+except Exception as e:
+    warn('could not set the timeline (%s) - set rate=%d, end=%d yourself' % (e, FPS, FPS * DURATION))
+
+# --------------------------------------------------------------------------- controls
+page = net.appendCustomPage('Wartenummer')
+
+
+def knob(name, label, default, lo, hi):
+    p = page.appendFloat(name, label=label)[0]
+    p.default = default
+    p.val = default
+    p.min, p.max = lo, hi
+    p.normMin, p.normMax = lo, hi
+    return p
+
+
+tg = page.appendToggle('Auto', label='Auto (timeline)')[0]
+tg.default = 1
+tg.val = 1
+knob('Start',  'Start (s)',          20.0, 0, 60)     # the montage is clean before this
+knob('End',    'End (s)',            60.0, 1, 60)     # full destruction at this second
+knob('Curve',  'Curve (1=linear)',    2.0, 0.3, 6)    # >1: slow start, violent end
+knob('Manual', 'Manual progress',     0.0, 0, 1)      # used when Auto is off
+knob('Tear',   'Tear (displace)',     0.06, 0, 0.5)
+knob('TearScale', 'Tear noise period', 0.12, 0.005, 1)
+knob('TearSpeed', 'Tear noise speed',  1.5, 0, 10)
+knob('Twirl',  'Twirl (radians)',    14.0, -60, 60)
+knob('Radius', 'Twirl radius',        0.85, 0.05, 2)
+knob('Chroma', 'RGB split',           0.03, 0, 0.2)
+knob('Pixel',  'Pixel block @end',   16.0, 1, 128)
+knob('Grain',  'Grain',               0.3, 0, 2)
+knob('Wobble', 'Vortex wander',       1.0, 0, 5)
+knob('CenterX', 'Vortex centre X',    0.5, 0, 1)
+knob('CenterY', 'Vortex centre Y',    0.5, 0, 1)
+
+# progress 0..1, shaped by Curve; or the Manual slider
+PROG = ("(tdu.clamp((me.time.seconds-{P}.par.Start)/max(0.001,{P}.par.End-{P}.par.Start),0,1)"
+        "**{P}.par.Curve if {P}.par.Auto else {P}.par.Manual)").format(P=P)
+
+# --------------------------------------------------------------------------- nodes
+src = net.create(moviefileinTOP, 'source')
+setp(src, 'file', VIDEO)
+setp(src, 'playmode', 'locked')          # follow the timeline
+setany(src, ['play'], True)
+
+tear = net.create(noiseTOP, 'tear_noise')
+setany(tear, ['outputresolution'], 'custom')
+setany(tear, ['resolutionw'], 4)
+setany(tear, ['resolutionh'], RES_H)
+setany(tear, ['mono'], True)
+setx(tear, 'period', "%s.par.TearScale" % P)
+setx(tear, 'tz', "me.time.seconds*%s.par.TearSpeed" % P)
+
+disp = net.create(displaceTOP, 'displace')
+wire(src, disp)           # input 0: picture
+wire(tear, disp)          # input 1: displacement map
+# weights: horizontal driven by progress, vertical off
+if getattr(disp.par, 'displaceweightx', None) is not None:
+    setx(disp, 'displaceweightx', "%s*%s.par.Tear" % (PROG, P))
+    setp(disp, 'displaceweighty', 0)
+elif getattr(disp.par, 'displaceweight', None) is not None:
+    setx(disp, 'displaceweight', "%s*%s.par.Tear" % (PROG, P))
+else:
+    warn('displace: weight parameter not found. Available: %s' % [p.name for p in disp.pars()][:40])
+
+# --------------------------------------------------------------------------- overlays (Text TOPs)
+import json
+try:
+    _clips = json.load(open(TIMELINE))['clips']
+except Exception as e:
+    _clips = {}
+    warn('no timeline (%s) - run prepare_video.py first; clip-anchored overlays are skipped' % e)
+
+FADE = 0.15
+cur = disp                      # overlays are composited onto the displaced picture, BEFORE the
+overlay_nodes = []              # twirl, so the glitch eats them. To keep text clean, wire the
+for i, o in enumerate(OVERLAYS):   # last Over TOP into `out` instead of `twirl`.
+    if 't' in o:
+        t0 = float(o['t'])
+    elif o['clip'] in _clips:
+        t0 = _clips[o['clip']]['start'] + float(o.get('at', 0))
+    else:
+        warn('overlay %d (%r): clip %r not in timeline, skipped' % (i, o['text'][:12], o.get('clip')))
+        continue
+    t1 = t0 + float(o['dur'])
+    name = 'ov%02d' % i
+
+    tx = net.create(textTOP, name + '_text')
+    setp(tx, 'text', o['text'])
+    setany(tx, ['outputresolution'], 'custom')
+    setp(tx, 'resolutionw', RES_W)
+    setp(tx, 'resolutionh', RES_H)
+    setp(tx, 'font', o.get('font', 'Menlo'))
+    setany(tx, ['fontsizex'], o.get('size', 40))
+    r, g, b = o.get('color', INK)
+    setp(tx, 'fontcolorr', r); setp(tx, 'fontcolorg', g); setp(tx, 'fontcolorb', b)
+    setp(tx, 'bgalpha', 0)
+    setp(tx, 'alignx', 'center')
+    setp(tx, 'aligny', 'center')
+
+    mv = net.create(transformTOP, name + '_pos')       # moves the text from frame centre
+    wire(tx, mv)
+    setp(mv, 'tx', o.get('x', 0))
+    setp(mv, 'ty', o.get('y', 0))
+
+    lv = net.create(levelTOP, name + '_fade')          # fade in / out (+ optional flicker)
+    wire(mv, lv)
+    env = "tdu.clamp(min((me.time.seconds-%.3f)/%.3f,(%.3f-me.time.seconds)/%.3f),0,1)" % (t0, FADE, t1, FADE)
+    if o.get('flicker'):
+        env += "*(1 if tdu.rand(me.time.frame//2) > 0.18 else 0.15)"
+    setx(lv, 'opacity', env)
+
+    ov = net.create(overTOP, name + '_over')           # input 0 (text) over input 1 (picture)
+    wire(lv, ov)
+    wire(cur, ov)
+    cur = ov
+
+    y = -420 - i * 90
+    for k, n in enumerate((tx, mv, lv, ov)):
+        n.nodeX, n.nodeY = 250 + k * 200, y
+    overlay_nodes.append(ov)
+print('overlays: %d Text TOPs built' % len(overlay_nodes))
+
+GLSL = r'''
+// WARTENUMMER fx: vortex + RGB split + pixelation + grain, all scaled by progress.
+uniform vec4 uA;      // x progress 0..1 | y twirl (rad at centre) | z radius | w rgb split
+uniform vec4 uB;      // x grain | y pixel block at progress 1 | z time (s) | w centre wander
+uniform vec2 uCenter; // vortex centre, 0..1
+out vec4 fragColor;
+
+float hash(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+void main()
+{
+    vec2 res = uTDOutputInfo.res.zw;
+    float asp = res.x / res.y;
+    vec2 uv = vUV.st;
+    float prog = uA.x;
+
+    // pixelation only creeps in late
+    float px = mix(1.0, max(uB.y, 1.0), smoothstep(0.55, 1.0, prog));
+    if (px > 1.5) uv = (floor(uv * res / px) + 0.5) * px / res;
+
+    // vortex
+    vec2 c = uCenter + uB.w * vec2(sin(uB.z * 0.9), cos(uB.z * 1.3)) * 0.08 * prog;
+    vec2 p = (uv - c) * vec2(asp, 1.0);
+    float r = length(p);
+    float fall = 1.0 - smoothstep(0.0, max(uA.z, 0.001), r);
+    float ang = uA.y * prog * fall * fall;
+    float s = sin(ang), co = cos(ang);
+    p = vec2(co * p.x - s * p.y, s * p.x + co * p.y);
+    vec2 q = p / vec2(asp, 1.0) + c;
+
+    // radial RGB split
+    vec2 d = (q - c) * uA.w * prog;
+    vec3 col;
+    col.r = texture(sTD2DInputs[0], q + d).r;
+    col.g = texture(sTD2DInputs[0], q).g;
+    col.b = texture(sTD2DInputs[0], q - d).b;
+
+    // grain, new every frame
+    float g = hash(gl_FragCoord.xy + floor(uB.z * 30.0) * 17.0);
+    col += (g - 0.5) * uB.x * prog;
+
+    fragColor = TDOutputSwizzle(vec4(col, 1.0));
+}
+'''
+
+shader = net.create(textDAT, 'twirl_pixel')
+shader.text = GLSL
+
+fx = net.create(glslTOP, 'twirl')
+setp(fx, 'pixeldat', shader)
+wire(cur, fx)
+
+
+def uniform(i, name, exprs):
+    setp(fx, 'vec%dname' % i, name)
+    for comp, e in zip('xyzw', exprs):
+        setx(fx, 'vec%dvalue%s' % (i, comp), e)
+
+
+uniform(0, 'uA', [PROG, "%s.par.Twirl" % P, "%s.par.Radius" % P, "%s.par.Chroma" % P])
+uniform(1, 'uB', ["%s.par.Grain" % P, "%s.par.Pixel" % P, "me.time.seconds", "%s.par.Wobble" % P])
+uniform(2, 'uCenter', ["%s.par.CenterX" % P, "%s.par.CenterY" % P])
+
+out = net.create(nullTOP, 'out')
+wire(fx, out)
+
+rec = net.create(moviefileoutTOP, 'record')
+wire(out, rec)
+setp(rec, 'file', RECORD)
+
+# --------------------------------------------------------------------------- tidy
+layout = [(src, 0, 100), (tear, 0, -150), (disp, 250, 0), (fx, 500, 0), (out, 750, 0), (rec, 1000, 0), (shader, 500, -250)]
+for n, x, y in layout:
+    n.nodeX, n.nodeY = x, y
+try:
+    out.viewer = True
+except Exception:
+    pass
+
+print('')
+print('Built %s  (%d warnings)' % (net.path, len(_warnings)))
+print('Next: open the container parameters > Wartenummer page, press play (timeline 1..%d).' % (FPS * DURATION))
+print('To render: switch the "record" Movie File Out TOP Record toggle on at frame 1 and off at frame %d.' % (FPS * DURATION))
