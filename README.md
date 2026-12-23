@@ -144,9 +144,7 @@ Known gaps: photos inside reviews are not blurred (a few show people from behind
 
 ## 3. TouchDesigner: `td/build_touchdesigner.py`
 
-**Status: written for TouchDesigner 2025.x but not run, because it can't be driven from outside.** It sets
-every parameter through helpers that print `WARN …` and carry on if a name differs, so expect to fix a few things
-by hand. The twirl/vortex maths was prototyped in NumPy and looks right; everything else needs your eyes.
+It sets every parameter through helpers that print `WARN …` and carry on if a name differs, so expect to fix a few things by hand. 
 
 ### Run it
 
@@ -204,13 +202,6 @@ dict(text='A147', clip='stuttgart_reviews', at=0.5, dur=2.6, x=0.22, y=0.30,
 | `size`, `color`, `font` | font size in px, (r,g,b) 0–1, font name |
 | `flicker` | stutters on/off, for nervous numbers |
 
-Currently: city names (BERLIN, LÜBECK, STUTTGART), "A147" growing from small in Berlin to huge at the end, and three real
-1★ reviews about waiting, shown without names (taken from `abh.db`; they come from offices like these but not necessarily
-these exact three). Because times are anchored to clip names, re-cutting the video moves the overlays with it, but
-re-run `prepare_video.py` first so `timeline.json` is current, then re-run the TouchDesigner script.
-
-Not done: highlighting "Wartezeit" inside a quote (a Text TOP has one colour; layer a second Text TOP by hand), text
-background boxes (add Rectangle TOPs by hand).
 
 ### Render
 
@@ -227,18 +218,7 @@ On the `record` Movie File Out TOP: switch **Record** on at timeline frame 1 and
   1280×900 Google Maps layout, in German, so a different window size breaks the detector (geometry constants at the
   top of `anonymize.py`).
 
-## 5. Troubleshooting
-
-| symptom | likely cause |
-|---|---|
-| `ModuleNotFoundError: cv2` | you ran plain `python3`; use `uv run prepare_video.py` (after `uv sync`) |
-| name readable for a few frames | its star row was faded or covered. Check with `--debug-boxes`; loosen the star filter in `star_rows()` (`anonymize.py`) |
-| a blur box where there shouldn't be one | something yellow in the sidebar matched; tighten size limits in `star_rows()` |
-| TouchDesigner: many `WARN` lines | parameter names differ in your version; set those by hand |
-| overlays missing in TouchDesigner | `output/timeline.json` is missing: run `prepare_video.py` (without `--only`) |
-| video in TouchDesigner is black | check `PROJECT` at the top of the script and the `source` node's File parameter |
-
-## 6. Things to keep in mind
+## 5. Things to keep in mind
 
 * `output/` and `.venv/` are git-ignored (`uv.lock` is committed); the source recording stays in `../videos/`.
 * The film uses real reviews. The overlays are unattributed on purpose; keep it that way unless the reviewers consented.
