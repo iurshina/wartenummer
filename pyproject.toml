@@ -1,0 +1,10 @@
+[project]
+name = "wartenummer"
+version = "0.1.0"
+description = "Cut, anonymise and glitch a Google Maps screen recording of immigration-office reviews"
+requires-python = ">=3.9"
+dependencies = [
+    "numpy",
+    "opencv-python-headless",
+    "pyyaml",
+]

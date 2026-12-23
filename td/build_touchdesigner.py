@@ -3,7 +3,7 @@
 # HOW TO RUN (inside TouchDesigner):
 #   1. Open a new project.  Alt+T (Dialogs > Textport).
 #   2. Paste this line and press Enter:
-#        exec(open('/Users/ana/Projects/ABH/wartenummer/td/build_touchdesigner.py').read())
+#        exec(open('<PROJECT>/td/build_touchdesigner.py', encoding='utf-8').read())     # <PROJECT> = this folder, absolute path
 #   3. A container /project1/wartenummer appears. Open its parameter dialog: the
 #      "Wartenummer" page has every slider. Everything else is plain TD nodes you can
 #      rewire, replace, add to - that is the point.  Re-running the script rebuilds from scratch.
@@ -18,11 +18,12 @@
 #   tear_noise is 4 px wide and full-height, so the displacement is constant along each row:
 #   that gives horizontal tearing. Replace it with any TOP to change the character.
 
-VIDEO  = '/Users/ana/Projects/ABH/wartenummer/output/prepared_video.mp4'
-RECORD = '/Users/ana/Projects/ABH/wartenummer/output/wartenummer_td.mov'
+PROJECT = '/Users/ana/Projects/ABH/wartenummer'   
+VIDEO  = PROJECT + '/output/prepared_video.mp4'
+RECORD = PROJECT + '/output/wartenummer_td.mov'
 FPS, DURATION = 30, 60
 RES_W, RES_H = 1280, 900
-TIMELINE = '/Users/ana/Projects/ABH/wartenummer/output/timeline.json'   # written by prepare_video.py
+TIMELINE = PROJECT + '/output/timeline.json'   # written by prepare_video.py
 
 # ---- OVERLAYS: one Text TOP each. Edit freely, then re-run the script. -------------------
 # clip + at : anchor = start of that clip in the prepared video, plus `at` seconds
@@ -100,9 +101,13 @@ def setx(o, name, expr):
 
 
 def wire(a, b):
-    """Connect a's output to the next free input of b."""
+    """Connect a's output to the first FREE input of b (connect(op) alone always hits input 0)."""
     try:
-        a.outputConnectors[0].connect(b)
+        for c in b.inputConnectors:
+            if not c.connections:
+                c.connect(a.outputConnectors[0])
+                return
+        warn('wire %s -> %s: no free input' % (a.name, b.name))
     except Exception as e:
         warn('wire %s -> %s failed (%s)' % (a.name, b.name, e))
 
@@ -123,6 +128,8 @@ try:
     t.rate = FPS
     t.start = 1
     t.end = FPS * DURATION
+    t.rstart = 1                      # play range too (default is 600 and loops there)
+    t.rend = FPS * DURATION
 except Exception as e:
     warn('could not set the timeline (%s) - set rate=%d, end=%d yourself' % (e, FPS, FPS * DURATION))
 
@@ -147,16 +154,16 @@ knob('End',    'End (s)',            60.0, 1, 60)     # full destruction at this
 knob('Curve',  'Curve (1=linear)',    2.0, 0.3, 6)    # >1: slow start, violent end
 knob('Manual', 'Manual progress',     0.0, 0, 1)      # used when Auto is off
 knob('Tear',   'Tear (displace)',     0.06, 0, 0.5)
-knob('TearScale', 'Tear noise period', 0.12, 0.005, 1)
-knob('TearSpeed', 'Tear noise speed',  1.5, 0, 10)
+knob('Tearscale', 'Tear noise period', 0.12, 0.005, 1)
+knob('Tearspeed', 'Tear noise speed',  1.5, 0, 10)
 knob('Twirl',  'Twirl (radians)',    14.0, -60, 60)
 knob('Radius', 'Twirl radius',        0.85, 0.05, 2)
 knob('Chroma', 'RGB split',           0.03, 0, 0.2)
 knob('Pixel',  'Pixel block @end',   16.0, 1, 128)
 knob('Grain',  'Grain',               0.3, 0, 2)
 knob('Wobble', 'Vortex wander',       1.0, 0, 5)
-knob('CenterX', 'Vortex centre X',    0.5, 0, 1)
-knob('CenterY', 'Vortex centre Y',    0.5, 0, 1)
+knob('Centerx', 'Vortex centre X',    0.5, 0, 1)
+knob('Centery', 'Vortex centre Y',    0.5, 0, 1)
 
 # progress 0..1, shaped by Curve; or the Manual slider
 PROG = ("(tdu.clamp((me.time.seconds-{P}.par.Start)/max(0.001,{P}.par.End-{P}.par.Start),0,1)"
@@ -173,8 +180,8 @@ setany(tear, ['outputresolution'], 'custom')
 setany(tear, ['resolutionw'], 4)
 setany(tear, ['resolutionh'], RES_H)
 setany(tear, ['mono'], True)
-setx(tear, 'period', "%s.par.TearScale" % P)
-setx(tear, 'tz', "me.time.seconds*%s.par.TearSpeed" % P)
+setx(tear, 'period', "%s.par.Tearscale" % P)
+setx(tear, 'tz', "me.time.seconds*%s.par.Tearspeed" % P)
 
 disp = net.create(displaceTOP, 'displace')
 wire(src, disp)           # input 0: picture
@@ -191,7 +198,7 @@ else:
 # --------------------------------------------------------------------------- overlays (Text TOPs)
 import json
 try:
-    _clips = json.load(open(TIMELINE))['clips']
+    _clips = json.load(open(TIMELINE, encoding='utf-8'))['clips']
 except Exception as e:
     _clips = {}
     warn('no timeline (%s) - run prepare_video.py first; clip-anchored overlays are skipped' % e)
@@ -215,7 +222,11 @@ for i, o in enumerate(OVERLAYS):   # last Over TOP into `out` instead of `twirl`
     setany(tx, ['outputresolution'], 'custom')
     setp(tx, 'resolutionw', RES_W)
     setp(tx, 'resolutionh', RES_H)
-    setp(tx, 'font', o.get('font', 'Menlo'))
+    _font = o.get('font', 'Menlo')
+    if _font.endswith(' Bold'):              # TD has no 'Menlo Bold' family: use Menlo + the Bold toggle
+        _font = _font[:-5]
+        setany(tx, ['bold', 'fontbold'], True)
+    setp(tx, 'font', _font)
     setany(tx, ['fontsizex'], o.get('size', 40))
     r, g, b = o.get('color', INK)
     setp(tx, 'fontcolorr', r); setp(tx, 'fontcolorg', g); setp(tx, 'fontcolorb', b)
@@ -311,7 +322,7 @@ def uniform(i, name, exprs):
 
 uniform(0, 'uA', [PROG, "%s.par.Twirl" % P, "%s.par.Radius" % P, "%s.par.Chroma" % P])
 uniform(1, 'uB', ["%s.par.Grain" % P, "%s.par.Pixel" % P, "me.time.seconds", "%s.par.Wobble" % P])
-uniform(2, 'uCenter', ["%s.par.CenterX" % P, "%s.par.CenterY" % P])
+uniform(2, 'uCenter', ["%s.par.Centerx" % P, "%s.par.Centery" % P])
 
 out = net.create(nullTOP, 'out')
 wire(fx, out)

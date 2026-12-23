@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """Cut the Google Maps tour into a short montage and blur reviewer names.
 
     .venv/bin/python prepare_video.py                 # render output/prepared_video.mp4

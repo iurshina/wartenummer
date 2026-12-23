@@ -6,12 +6,12 @@ Turns a 5-minute screen recording of Google Maps (German immigration offices and
 ```
 ../videos/tour_20261203_2054.mp4        raw screen recording (1280x900, no audio)
         │
-        │  prepare_video.py  (reads config.yaml, uses anonymize.py)       ← Python, tested
+        │  prepare_video.py  (reads config.yaml, uses anonymize.py)       ← Python
         ▼
 output/prepared_video.mp4               60 s: cut, sped up, reviewer names blurred
 output/timeline.json                    where each clip starts in that video
         │
-        │  td/build_touchdesigner.py  (run inside TouchDesigner)           ← written, NOT tested
+        │  td/build_touchdesigner.py                                       ← TouchDesigner
         ▼
 TouchDesigner network                   city names, "A147", review quotes (Text TOPs),
                                         noise tearing, twirl, RGB split, pixelation, grain
@@ -29,33 +29,34 @@ anything about *how it looks* (text, glitch, vortex) lives in TouchDesigner.** B
 
 | file | what it is |
 |---|---|
-| `config.yaml` | **the file you edit**: source video, clip list (cut points, speed), blur settings |
+| `config.yaml` | **the file to edit**: source video, clip list (cut points, speed), blur settings |
 | `prepare_video.py` | cuts the clips, blurs names, writes `output/prepared_video.mp4` and `output/timeline.json` |
 | `anonymize.py` | the blurring logic (find reviews in each frame, blur names) |
 | `td/build_touchdesigner.py` | script you run inside TouchDesigner; builds the whole network incl. overlays |
-| `requirements.txt` | Python dependencies (opencv, numpy, pyyaml) |
+| `pyproject.toml`, `uv.lock` | Python dependencies (opencv, numpy, pyyaml), managed with uv |
 | `output/` | everything generated (git-ignored): video, timeline, contact sheet, renders |
 
 ## 1. Setup (once)
 
-Needs Python 3 and `ffmpeg` (already on this Mac: `/opt/homebrew/bin/ffmpeg`). The virtualenv `.venv/` already
-exists. On a fresh machine:
+Needs [uv](https://docs.astral.sh/uv/) and `ffmpeg` (with `ffprobe`) on your `PATH`
+(macOS: `brew install uv ffmpeg`). Optional: `tesseract` for the OCR leak check described below.
 
 ```bash
-cd /Users/ana/Projects/ABH/wartenummer
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+cd wartenummer        # the project folder
+uv sync               # creates .venv and installs the dependencies from pyproject.toml
 ```
+
+Every Python command below is run with `uv run`, so there is no environment to activate.
 
 ## 2. Cut and blur: `prepare_video.py`
 
 ```bash
-cd /Users/ana/Projects/ABH/wartenummer
-.venv/bin/python prepare_video.py                 # render output/prepared_video.mp4 (~1 min)
-.venv/bin/python prepare_video.py --sheet         # also output/prepared_sheet.png: a frame every 2 s
-.venv/bin/python prepare_video.py --debug-boxes   # outline what would be blurred instead of blurring
-.venv/bin/python prepare_video.py --only luebeck_reviews --out output/test.mp4   # render one clip
-open output/prepared_video.mp4                    # watch it
+cd wartenummer                                    # the project folder
+uv run prepare_video.py                           # render output/prepared_video.mp4 (~1 min)
+uv run prepare_video.py --sheet         # also output/prepared_sheet.png: a frame every 2 s
+uv run prepare_video.py --debug-boxes   # outline what would be blurred instead of blurring
+uv run prepare_video.py --only luebeck_reviews --out output/test.mp4   # render one clip
+open output/prepared_video.mp4                    # watch it (macOS; use xdg-open on Linux)
 ```
 
 It prints the resulting timeline (clip, source range, speed, resulting duration, total length). `--only`
@@ -150,12 +151,13 @@ by hand. The twirl/vortex maths was prototyped in NumPy and looks right; everyth
 ### Run it
 
 1. Render `prepared_video.mp4` first (step 2). The script also reads `output/timeline.json`.
-2. TouchDesigner: new project, `Alt+T` (Textport), paste and Enter:
+2. Open `td/build_touchdesigner.py` and set `PROJECT` at the top to the absolute path of this project folder.
+3. TouchDesigner: new project, `Alt+T` (Textport), paste and Enter (use the same absolute path):
    ```python
-   exec(open('/Users/ana/Projects/ABH/wartenummer/td/build_touchdesigner.py').read())
+   exec(open('/absolute/path/to/wartenummer/td/build_touchdesigner.py', encoding='utf-8').read())
    ```
-3. Read the Textport output. `WARN` lines name the node and parameter to set by hand.
-4. Re-running rebuilds `/project1/wartenummer` from scratch (hand edits in it are lost, so copy nodes out first).
+4. Read the Textport output. `WARN` lines name the node and parameter to set by hand.
+5. Re-running rebuilds `/project1/wartenummer` from scratch (hand edits in it are lost, so copy nodes out first).
 
 ### What it builds
 
@@ -228,15 +230,15 @@ On the `record` Movie File Out TOP: switch **Record** on at timeline frame 1 and
 
 | symptom | likely cause |
 |---|---|
-| `ModuleNotFoundError: cv2` | you ran system `python3`; use `.venv/bin/python` |
+| `ModuleNotFoundError: cv2` | you ran plain `python3`; use `uv run prepare_video.py` (after `uv sync`) |
 | name readable for a few frames | its star row was faded or covered. Check with `--debug-boxes`; loosen the star filter in `star_rows()` (`anonymize.py`) |
 | a blur box where there shouldn't be one | something yellow in the sidebar matched; tighten size limits in `star_rows()` |
 | TouchDesigner: many `WARN` lines | parameter names differ in your version; set those by hand |
 | overlays missing in TouchDesigner | `output/timeline.json` is missing: run `prepare_video.py` (without `--only`) |
-| video in TouchDesigner is black | check the path in `VIDEO` at the top of the script and the `source` node's File parameter |
+| video in TouchDesigner is black | check `PROJECT` at the top of the script and the `source` node's File parameter |
 
 ## 6. Things to keep in mind
 
-* `output/` and `.venv/` are git-ignored; the source recording stays in `../videos/`.
+* `output/` and `.venv/` are git-ignored (`uv.lock` is committed); the source recording stays in `../videos/`.
 * The film uses real reviews. The overlays are unattributed on purpose; keep it that way unless the reviewers consented.
 * Always eyeball the blur on the final export. The detector is good, not perfect.

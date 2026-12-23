@@ -1,0 +1,49 @@
+# --- generated output (video, contact sheets, timeline, TouchDesigner renders) ---
+output/
+
+# --- video / audio media. Large, and raw recordings contain UNBLURRED reviewer names:
+#     never commit them. (Use `git add -f <file>` if you really mean to.)
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.avi
+*.m4v
+*.gif
+*.wav
+*.aiff
+
+# --- Python / uv (uv.lock IS committed) ---
+.venv/
+__pycache__/
+*.py[cod]
+.python-version
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# --- TouchDesigner: keep your .toe/.tox, drop autosaves, crash dumps and backups ---
+Backup/
+*.*.toe
+*.dmp
+CrashAutoSave.*
+
+# --- secrets / local config ---
+.env
+.env.*
+*.key
+*.pem
+
+# --- editors / OS ---
+.DS_Store
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+
+# --- scratch ---
+tmp/
+scratch/
