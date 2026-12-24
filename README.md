@@ -182,6 +182,7 @@ tear_noise (Noise TOP) ─┘                                   └─ twirl (GL
 | RGB split | chromatic aberration |
 | Pixel block @end | pixelation block size at full progress (creeps in after 55 % progress) |
 | Grain | per-frame noise |
+| Text grit / grit size / edge fray | roughens ALL overlay text: noise holes, blotchy patches, frayed edges (0 = clean text) |
 
 Start values (`Start 34`, `End 60`, `Twirl 14`, `Tear 0.06`, `Grain 0.3`, `Pixel 16`) are guesses. Tune by eye.
 
@@ -196,7 +197,7 @@ dict(text='A147', clip='stuttgart_reviews', at=0.5, dur=2.6, x=0.22, y=0.30,
 |---|---|
 | `text` | the text; `\n` for line breaks (Text TOPs don't wrap by themselves) |
 | `clip`, `at` | when it appears: `at` seconds after the start of that clip (from `timeline.json`). Or use `t=` for an absolute second |
-| `font` | `PS` (Press Start 2P), `SK` (Silkscreen), `VT` (VT323) are pixel fonts bundled in `td/fonts/` (SIL OFL, loaded by path); `IM` is Impact; or any installed family name. Keep wide fonts small: a 4-letter A147 is about `size` × 1.0 px per letter in `PS`, ×0.75 in `SK`, ×0.5 in `IM`, ×0.4 in `VT`, and is cut off at the frame edge |
+| `font` | `PS` (Press Start 2P), `SK` (Silkscreen), `VT` (VT323) are pixel fonts bundled in `td/fonts/` (SIL OFL, loaded by path); `UM` (UnifrakturMaguntia) and `PO` (Pirata One) are blackletter; `IM` is Impact; or any installed family name. Keep wide fonts small: a 4-letter A147 is about `size` × 1.0 px per letter in `PS`, ×0.75 in `SK`, ×0.5 in `IM`, ×0.4 in `VT`, and is cut off at the frame edge |
 | `dur` | seconds visible (0.15 s fade in/out) |
 | `x`, `y` | offset of the text centre from the frame centre, as fractions of the frame (x +0.2 = right, y −0.4 = low). The map is the right ~60 % of the frame; the review sidebar the left ~35 %, so quotes sit at x≈+0.2 |
 | `size`, `color`, `font` | font size in px, (r,g,b) 0–1, font name |

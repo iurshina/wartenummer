@@ -40,10 +40,15 @@ ORANGE, BLUE, GREEN, PURPLE = (1.0, 0.35, 0.0), (0.1, 0.35, 1.0), (0.1, 0.7, 0.2
 # Rough width of one character relative to the size: PS 1.0, SK ~0.75, IM ~0.5, VT ~0.4 -
 # a 4-letter A147 must stay inside the 1280 px frame or it gets cut off.
 FONTS = PROJECT + '/td/fonts/'
+FONT_FAMILY = {'PressStart2P-Regular.ttf': 'Press Start 2P', 'Silkscreen-Bold.ttf': 'Silkscreen',
+               'VT323-Regular.ttf': 'VT323', 'UnifrakturMaguntia-Book.ttf': 'UnifrakturMaguntia',
+               'PirataOne-Regular.ttf': 'Pirata One'}
 PS = FONTS + 'PressStart2P-Regular.ttf'     # chunky 8-bit
 SK = FONTS + 'Silkscreen-Bold.ttf'          # small-caps pixel
 VT = FONTS + 'VT323-Regular.ttf'            # terminal, tall and thin
 IM = 'Impact'
+UM = FONTS + 'UnifrakturMaguntia-Book.ttf'  # blackletter (fraktur), ~0.55 per character
+PO = FONTS + 'PirataOne-Regular.ttf'        # blackletter, more legible and narrower, ~0.4 per character
 OVERLAYS = [
     # ---- city names
     dict(text='BERLIN',    clip='berlin_card',    at=0.3, dur=3.4, x=0.30, y=-0.42, size=40, color=INK, font=PS),
@@ -74,6 +79,19 @@ OVERLAYS = [
     dict(text='A147', clip='stuttgart_reviews', at=1.0, dur=3.0,  x=-0.30, y=0.40, size=100, color=GREEN, font=SK),
     dict(text='A147', clip='stuttgart_reviews', at=6.0, dur=4.0,  x=-0.28, y=-0.40, size=120, color=ORANGE, font=VT),
     dict(text='A147', clip='stuttgart_reviews', at=8.0, dur=2.0,  x=0.38, y=0.05, size=50, color=INK, font=PS),
+    # blackletter A147 (Fraktur): the bureaucratic-gothic layer
+    dict(text='A147', clip='berlin_search',   at=0.8, dur=3.0, x=0.28,  y=-0.36, size=150, color=INK,    font=UM),
+    dict(text='A147', clip='berlin_reviews',  at=1.0, dur=4.5, x=-0.12, y=0.40,  size=120, color=PINK,   font=PO),
+    dict(text='A147', clip='luebeck_search',  at=0.4, dur=3.4, x=-0.30, y=-0.30, size=200, color=PURPLE, font=UM),
+    dict(text='A147', clip='luebeck_card',    at=0.8, dur=2.8, x=0.0,   y=-0.36, size=260, color=ORANGE, font=PO),
+    dict(text='A147', clip='luebeck_reviews', at=1.5, dur=7.0, x=-0.22, y=0.30,  size=210, color=INK,    font=UM, flicker=True),
+    dict(text='A147', clip='luebeck_reviews', at=6.0, dur=3.5, x=0.12,  y=0.10,  size=320, color=BLUE,   font=PO, flicker=True),
+    dict(text='A147', clip='stuttgart_search', at=0.6, dur=3.6, x=0.30, y=-0.30, size=240, color=PINK,   font=UM, flicker=True),
+    dict(text='A147', clip='stuttgart_card',  at=0.6, dur=3.6, x=-0.05, y=0.18,  size=300, color=GREEN,  font=PO, flicker=True),
+    dict(text='A147', clip='stuttgart_reviews', at=2.0, dur=7.5, x=-0.20, y=0.15, size=260, color=INK,   font=UM, flicker=True),
+    dict(text='A147', clip='stuttgart_reviews', at=5.5, dur=5.0, x=0.14, y=0.05, size=380, color=PURPLE, font=PO, flicker=True),
+    dict(text='A147', clip='stuttgart_zoomout', at=0.4, dur=5.4, x=-0.10, y=-0.10, size=520, color=ORANGE, font=UM, flicker=True),
+    dict(text='A147', clip='stuttgart_zoomout', at=2.5, dur=3.2, x=0.25, y=0.30, size=260, color=INK, font=PO, flicker=True),
     # finale
     dict(text='A147', clip='stuttgart_zoomout', at=0.2, dur=5.7, x=0.15,  y=0.0,  size=460, color=PINK,  font=IM, flicker=True),
     dict(text='A147', clip='stuttgart_zoomout', at=1.0, dur=3.0, x=-0.30, y=0.38, size=80,  color=BLUE,  font=PS),
@@ -206,6 +224,9 @@ knob('Chroma', 'RGB split',           0.03, 0, 0.2)
 knob('Pixel',  'Pixel block @end',   16.0, 1, 128)
 knob('Grain',  'Grain',               0.3, 0, 2)
 knob('Wobble', 'Vortex wander',       1.0, 0, 5)
+knob('Gritamt', 'Text grit (0=clean)', 0.35, 0, 1)    # share of the text eaten away by noise
+knob('Gritsize', 'Text grit size (px)', 2.0, 1, 12)
+knob('Gritjit', 'Text edge fray (px)',  1.5, 0, 8)
 knob('Centerx', 'Vortex centre X',    0.5, 0, 1)
 knob('Centery', 'Vortex centre Y',    0.5, 0, 1)
 
@@ -241,6 +262,7 @@ else:
 
 # --------------------------------------------------------------------------- overlays (Text TOPs)
 import json
+import os
 try:
     _clips = json.load(open(TIMELINE, encoding='utf-8'))['clips']
 except Exception as e:
@@ -248,8 +270,17 @@ except Exception as e:
     warn('no timeline (%s) - run prepare_video.py first; clip-anchored overlays are skipped' % e)
 
 FADE = 0.15
-cur = disp                      # overlays are composited onto the displaced picture, BEFORE the
-overlay_nodes = []              # twirl, so the glitch eats them. To keep text clean, wire the
+# All text is stacked on a transparent layer first, then roughened by the `grit` shader, then
+# laid over the displaced picture, all BEFORE the twirl so the glitch eats it too.
+tbase = net.create(constantTOP, 'text_base')
+setany(tbase, ['outputresolution'], 'custom')
+setany(tbase, ['resolutionw'], RES_W)
+setany(tbase, ['resolutionh'], RES_H)
+for _n in ('colorr', 'colorg', 'colorb'):
+    setany(tbase, [_n], 0)
+setany(tbase, ['alpha', 'colora'], 0)
+cur = tbase
+overlay_nodes = []
 for i, o in enumerate(OVERLAYS):   # last Over TOP into `out` instead of `twirl`.
     if 't' in o:
         t0 = float(o['t'])
@@ -267,10 +298,20 @@ for i, o in enumerate(OVERLAYS):   # last Over TOP into `out` instead of `twirl`
     setp(tx, 'resolutionw', RES_W)
     setp(tx, 'resolutionh', RES_H)
     _font = o.get('font', 'Menlo')
-    if _font.endswith(' Bold'):              # TD has no 'Menlo Bold' family: use Menlo + the Bold toggle
-        _font = _font[:-5]
-        setany(tx, ['bold', 'fontbold'], True)
-    setp(tx, 'font', _font)
+    if _font.lower().endswith(('.ttf', '.otf')):
+        # a bundled font file: give TD the file (Font File parameter) AND the family name, so it
+        # also works if the font is installed on the system
+        _fam = FONT_FAMILY.get(os.path.basename(_font), '')
+        if getattr(tx.par, 'fontfile', None) is not None:
+            setp(tx, 'fontfile', _font)
+        else:
+            warn('Text TOP has no "fontfile" parameter. Available: %s' % [p.name for p in tx.pars() if 'font' in p.name])
+        setp(tx, 'font', _fam)
+    else:
+        if _font.endswith(' Bold'):              # TD has no 'Menlo Bold' family: use Menlo + the Bold toggle
+            _font = _font[:-5]
+            setany(tx, ['bold', 'fontbold'], True)
+        setp(tx, 'font', _font)
     setany(tx, ['fontsizex'], o.get('size', 40))
     r, g, b = o.get('color', INK)
     setp(tx, 'fontcolorr', r); setp(tx, 'fontcolorg', g); setp(tx, 'fontcolorb', b)
@@ -290,7 +331,7 @@ for i, o in enumerate(OVERLAYS):   # last Over TOP into `out` instead of `twirl`
         env += "*(1 if tdu.rand(me.time.frame//2) > 0.18 else 0.15)"
     setx(lv, 'opacity', env)
 
-    ov = net.create(overTOP, name + '_over')           # input 0 (text) over input 1 (picture)
+    ov = net.create(overTOP, name + '_over')           # input 0 (this text) over input 1 (text so far)
     wire(lv, ov)
     wire(cur, ov)
     cur = ov
@@ -300,6 +341,60 @@ for i, o in enumerate(OVERLAYS):   # last Over TOP into `out` instead of `twirl`
         n.nodeX, n.nodeY = 250 + k * 200, y
     overlay_nodes.append(ov)
 print('overlays: %d Text TOPs built' % len(overlay_nodes))
+
+GRIT = r'''
+// Text grit: photocopied / eaten-away lettering. Speckle holes + blotchy patches + frayed edges.
+uniform vec4 uG;      // x amount 0..1 | y block size px | z time (s) | w edge fray px
+out vec4 fragColor;
+
+float hash(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+               mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+void main()
+{
+    vec2 res = uTDOutputInfo.res.zw;
+    vec2 uv = vUV.st;
+    float t = floor(uG.z * 10.0);                       // the grit re-rolls 10x a second
+
+    // frayed edges: sample the text at a randomly nudged position
+    vec2 blk = floor(gl_FragCoord.xy / max(uG.y, 1.0));
+    vec2 jit = (vec2(hash(blk + t), hash(blk + t + 7.7)) - 0.5) * 2.0 * uG.w / res;
+    vec4 c = texture(sTD2DInputs[0], uv + jit);
+
+    // holes: block speckle, denser in slowly drifting blotches
+    float blot = vnoise(uv * vec2(res.x / res.y, 1.0) * 7.0 + vec2(t * 0.13, -t * 0.07));
+    float thr = uG.x * (0.15 + 1.1 * blot);
+    float keep = step(thr, hash(blk * 1.37 + t * 3.1));
+
+    fragColor = TDOutputSwizzle(c * keep);
+}
+'''
+grit_dat = net.create(textDAT, 'grit_pixel')
+grit_dat.text = GRIT
+grit = net.create(glslTOP, 'grit')
+setp(grit, 'pixeldat', grit_dat)
+wire(cur, grit)
+setp(grit, 'vec0name', 'uG')
+for comp, e in zip('xyzw', ["%s.par.Gritamt" % P, "%s.par.Gritsize" % P, "me.time.seconds", "%s.par.Gritjit" % P]):
+    setx(grit, 'vec0value' + comp, e)
+
+text_over = net.create(overTOP, 'text_over')           # grit'd text over the displaced picture
+wire(grit, text_over)
+wire(disp, text_over)
+cur = text_over
+tbase.nodeX, tbase.nodeY = 0, -420
+grit.nodeX, grit.nodeY = 1100, -420
+grit_dat.nodeX, grit_dat.nodeY = 1100, -520
+text_over.nodeX, text_over.nodeY = 1300, -420
 
 GLSL = r'''
 // WARTENUMMER fx: vortex + RGB split + pixelation + grain, all scaled by progress.
